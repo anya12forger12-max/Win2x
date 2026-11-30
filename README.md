@@ -43,7 +43,7 @@ Social login is handled under `/auth/{provider}` and `/auth/callback/{provider}`
 dependencies. Use `./setup.sh test` to run the available checks. If a project has no
 standard run target, the script prints the correct command from the sections above.
 
-For this Laravel app, `setup.sh` runs `composer install`. To boot it manually:
+For this Laravel app, `setup.sh` runs `composer install` and `./setup.sh run` starts `php artisan serve`. To boot it manually:
 
 ```bash
 cp .env.example .env
