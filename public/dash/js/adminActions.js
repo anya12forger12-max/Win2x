@@ -1,3 +1,19 @@
+// Socket payloads carry user-controlled social names/avatars and chat text.
+// They are appended as HTML below, so escape every value at the sink.
+function gpEscapeHtml(value) {
+	return String(value === null || value === undefined ? '' : value)
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;')
+		.replace(/'/g, '&#39;');
+}
+function gpSafeAvatar(url) {
+	var value = String(url === null || url === undefined ? '' : url);
+	if(!/^(https?:\/\/|\/)/i.test(value)) return '/img/no_avatar.jpg';
+	return gpEscapeHtml(value);
+}
+
 $(document).ready(function() {
 	const container = document.querySelector('.chat-scroll');
 	if(container) container.scrollTop = 99999;
@@ -29,9 +45,12 @@ $(document).ready(function() {
 	socket.on('chat', function (data) {
 		msg = data;
 		var chat = $('#chat_app');
-		var messages = msg.messages;
+		var messages = gpEscapeHtml(msg.messages);
+		// The id and the inline handler share a numeric timestamp. Coercing to
+		// a number also removes the JS-injection path in the onclick attribute.
+		var stamp = Number(msg.time2) || 0;
 		chat.find('.chat-scroll').append(
-				'<div class="kt-widget3__item chat_mes" id="chatm_' + msg.time2 + '"><div class="kt-widget3__header"><div class="kt-widget3__user-img"><img class="kt-widget3__img" src="' + msg.avatar + '" alt=""></div><div class="kt-widget3__info"><span class="kt-widget3__username">' + msg.username + '</span><br><span class="kt-widget3__time">'+ msg.time +'</span></div><span class="kt-widget3__status"><button class="btn btn-sm btn-label-brand btn-bold" onclick="chatdelet('+ msg.time2 +')">Удалить</button></span></div><div class="kt-widget3__body"><p class="kt-widget3__text">' + messages + '</p></div></div>');
+				'<div class="kt-widget3__item chat_mes" id="chatm_' + stamp + '"><div class="kt-widget3__header"><div class="kt-widget3__user-img"><img class="kt-widget3__img" src="' + gpSafeAvatar(msg.avatar) + '" alt=""></div><div class="kt-widget3__info"><span class="kt-widget3__username">' + gpEscapeHtml(msg.username) + '</span><br><span class="kt-widget3__time">'+ gpEscapeHtml(msg.time) +'</span></div><span class="kt-widget3__status"><button class="btn btn-sm btn-label-brand btn-bold" onclick="chatdelet('+ stamp +')">Удалить</button></span></div><div class="kt-widget3__body"><p class="kt-widget3__text">' + messages + '</p></div></div>');
 		if(container) container.scrollTop = 99999;
 		if($('.chat_mes').length >= 20) $('.kt-widget3__item:nth-child(1)').remove();
 	});
@@ -47,7 +66,10 @@ $(document).ready(function() {
 		if(r.type == 'update') {
         	var chances = '';
 			for(var i = 0; i < r.data.data.chances.length; i++) {
-				chances += '<div class="kt-widget4__item"><div class="kt-widget4__pic"><img src="' + r.data.data.chances[i].user.avatar + '" alt=""></div><div class="kt-widget4__info"><span class="kt-widget4__username">' + r.data.data.chances[i].user.username + '</span><p class="kt-widget4__text">' + r.data.data.chances[i].sum + '$/' + r.data.data.chances[i].chance + '%</p></div><button class="btn btn-sm btn-outline-success btn-bold" onclick="gotRoulette('+ r.data.data.chances[i].game_id +', ' + r.data.data.chances[i].user.id + ')">Choice</button></div>';
+				var entry = r.data.data.chances[i];
+				var gameId = Number(entry.game_id) || 0;
+				var userId = Number(entry.user.id) || 0;
+				chances += '<div class="kt-widget4__item"><div class="kt-widget4__pic"><img src="' + gpSafeAvatar(entry.user.avatar) + '" alt=""></div><div class="kt-widget4__info"><span class="kt-widget4__username">' + gpEscapeHtml(entry.user.username) + '</span><p class="kt-widget4__text">' + gpEscapeHtml(entry.sum) + '$/' + gpEscapeHtml(entry.chance) + '%</p></div><button class="btn btn-sm btn-outline-success btn-bold" onclick="gotRoulette('+ gameId +', ' + userId + ')">Choice</button></div>';
 			}
         	$('#chance_'+r.room).html(chances);
 		}

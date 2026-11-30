@@ -10,6 +10,20 @@
  */
 final class SocialProfile
 {
+    /**
+     * Verified social identities are stored as `provider:providerId` in the
+     * same `users.user_id` column that password registrations write to.
+     * Local registrations must never be able to contain that separator, or a
+     * player can pre-register a victim's future social identity and take over
+     * the account (and its balance) when the victim signs in.
+     */
+    public const LOCAL_USER_ID_PATTERN = '/^[^:]+$/u';
+
+    public static function isValidLocalUserId(string $userId): bool
+    {
+        return preg_match(self::LOCAL_USER_ID_PATTERN, $userId) === 1;
+    }
+
     public function __construct(
         public readonly string $provider,
         public readonly string $providerId,
@@ -67,7 +81,10 @@ final class SocialProfile
 
     /**
      * Legacy rows stored the bare provider id; keep accepting them for existing
-     * accounts so upgrading does not duplicate or lock out players.
+     * accounts so upgrading does not duplicate or lock out players. Callers
+     * MUST only match the bare id against passwordless (social-created) rows,
+     * otherwise a password registration with the same string becomes a social
+     * login for the attacker.
      *
      * @return string[]
      */

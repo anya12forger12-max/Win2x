@@ -856,18 +856,44 @@ class PagesController extends Controller
 	public function userWithdrawCancel(Request $r) {
 		if(!\Cache::add('action.user.' . $this->user->id, '', 2)) return response()->json(['success' => false, 'msg' => 'Wait before previous action!', 'type' => 'error']);
 		$id = $r->get('id');
-        $withdraw = Withdraw::where('id', $id)->first();
-		if(is_null($withdraw)) return response()->json(['success' => false, 'msg' => 'Withdrawal not found!', 'type' => 'error']);
-		
-		if($withdraw->status > 0) return response()->json(['success' => false, 'msg' => 'You cannot cancel this withdraw!', 'type' => 'error']);
-		if($withdraw->user_id != $this->user->id) return response()->json(['success' => false, 'msg' => 'You cannot cancel another user`s withdraw!', 'type' => 'error']);
-		
-		$this->user->balance += $withdraw->value;
-		$this->user->requery += $withdraw->value;
-        $this->user->save();
-        $withdraw->status = 2;
-        $withdraw->save();
-		
-		return response()->json(['success' => true, 'msg' => 'You canceled the withdrawal on '.$withdraw->valueWithCom.'$', 'type' => 'success', 'id' => $id]);
+
+		// Claim before crediting. The admin payout path claims the same pending
+		// row with a conditional status 0 -> 3 update, so only one of the two
+		// can win. The old read-then-check let a cancel that had already passed
+		// the status check refund the balance after an operator had claimed and
+		// externally paid the withdrawal -- a double payout.
+		DB::beginTransaction();
+		try {
+			$claimed = DB::table('withdraw')
+				->where('id', $id)
+				->where('user_id', $this->user->id)
+				->where('status', 0)
+				->update(['status' => 2]);
+			if (!$claimed) {
+				DB::rollBack();
+				$exists = Withdraw::where('id', $id)->where('user_id', $this->user->id)->exists();
+				return response()->json(['success' => false, 'msg' => $exists ? 'You cannot cancel this withdraw!' : 'Withdrawal not found!', 'type' => 'error']);
+			}
+
+			// Re-read under locks so the refund uses the stored amount rather
+			// than a stale request-scoped copy, and rolls back with the claim.
+			$withdraw = Withdraw::where('id', $id)->lockForUpdate()->first();
+			$user = User::where('id', $this->user->id)->lockForUpdate()->first();
+			if (!$withdraw || !$user) {
+				DB::rollBack();
+				return response()->json(['success' => false, 'msg' => 'Withdrawal not found!', 'type' => 'error']);
+			}
+			$user->balance += $withdraw->value;
+			$user->requery += $withdraw->value;
+			$user->save();
+			DB::commit();
+
+			$this->user->balance = $user->balance;
+			$this->user->requery = $user->requery;
+			return response()->json(['success' => true, 'msg' => 'You canceled the withdrawal on '.$withdraw->valueWithCom.'$', 'type' => 'success', 'id' => $id]);
+		} catch (\Exception $e) {
+			if (DB::transactionLevel() > 0) DB::rollBack();
+			return response()->json(['success' => false, 'msg' => 'Could not cancel the withdrawal, please retry!', 'type' => 'error']);
+		}
 	}
 }

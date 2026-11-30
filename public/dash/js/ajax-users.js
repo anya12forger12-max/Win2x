@@ -1,4 +1,22 @@
 "use strict";
+// Social display names and avatars are supplied by third-party providers.
+// DataTables injects render() output as HTML, so escape at the sink instead of
+// trusting the stored values. Escape quotes too: these values land inside both
+// text nodes and HTML attributes.
+function gpEscapeHtml(value) {
+	return String(value === null || value === undefined ? '' : value)
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;')
+		.replace(/'/g, '&#39;');
+}
+function gpSafeAvatar(url) {
+	var value = String(url === null || url === undefined ? '' : url);
+	// Only relative paths and http(s) URLs belong in an image src.
+	if(!/^(https?:\/\/|\/)/i.test(value)) return '/img/no_avatar.jpg';
+	return gpEscapeHtml(value);
+}
 var KTDatatablesDataSourceAjaxServer = function() {
 
 	var initTable1 = function() {
@@ -19,7 +37,7 @@ var KTDatatablesDataSourceAjaxServer = function() {
 				{ data: "username", visible: false, searchable: true },
 				{ data: "username", searchable: false,
 					render: function (data, type, row) {
-						return '<img src="'+ row.avatar +'" style="width:26px;border-radius:50%;margin-right:10px;vertical-align:middle;">' + data;
+						return '<img src="'+ gpSafeAvatar(row.avatar) +'" style="width:26px;border-radius:50%;margin-right:10px;vertical-align:middle;">' + gpEscapeHtml(data);
 					}
 
 				},

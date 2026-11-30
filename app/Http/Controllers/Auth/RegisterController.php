@@ -6,6 +6,7 @@ use App\User;
 use App\Settings;
 use App\Profit;
 use App\Http\Controllers\Controller;
+use App\Support\SocialProfile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Validator;
@@ -56,12 +57,15 @@ class RegisterController extends Controller
         return Validator::make($data, [
 			'ip' => 'required|ip|unique:users',
             'username' => 'required|string|max:255|regex:/^[\p{L}\p{N} ._-]+$/u|unique:users',
-            'user_id' => 'required|string|max:255|unique:users',
+            // Verified social identities live in this column as provider:id.
+            // A colon would let a player pre-register someone else's identity.
+            'user_id' => 'required|string|max:255|regex:' . SocialProfile::LOCAL_USER_ID_PATTERN . '|unique:users',
             'password' => 'required|string|min:6|confirmed',
             'g-recaptcha-response' => 'required|captcha',
 		],
         [
             'ip.unique' => 'This IP is already registered in the system!',
+            'user_id.regex' => 'This identifier is reserved for social sign-in.',
             'g-recaptcha-response.required' => 'You didn`t pass the test. I`m not a robot!',
             'g-recaptcha-response.captcha'  => 'You didn`t pass the test. I`m not a robot!',
         ]);
