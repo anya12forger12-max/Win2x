@@ -82,4 +82,23 @@ final class SocialProfileTest extends TestCase
         $this->assertSame('Player', $profile->name);
         $this->assertSame('', $profile->avatar);
     }
+
+    public function testLocalRegistrationCannotClaimASocialIdentity(): void
+    {
+        // The same column stores verified identities as provider:providerId.
+        // Allowing a colon would let a player pre-register a victim's id.
+        $this->assertFalse(SocialProfile::isValidLocalUserId('google:109876543210'));
+        $this->assertFalse(SocialProfile::isValidLocalUserId('vkontakte:42'));
+        $this->assertFalse(SocialProfile::isValidLocalUserId('facebook:1000000001'));
+        $this->assertTrue(SocialProfile::isValidLocalUserId('player_1'));
+        $this->assertTrue(SocialProfile::isValidLocalUserId('123456789'));
+    }
+
+    public function testSocialIdentityAlwaysUsesTheNamespacedForm(): void
+    {
+        $profile = SocialProfile::fromSocialite((object) ['id' => '109876543210'], 'google');
+
+        $this->assertSame('google:109876543210', $profile->identity());
+        $this->assertSame(['google:109876543210', '109876543210'], $profile->lookupIds());
+    }
 }

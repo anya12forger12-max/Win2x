@@ -40,6 +40,7 @@ class AuthController extends Controller {
 
     public function createOrGetUser($user, $provider) {
         $profile = SocialProfile::fromSocialite((object) $user, $provider);
+        $identity = $profile->identity();
         $lookupIds = $profile->lookupIds();
 
 		$ref_id = Cookie::get('ref');
@@ -55,20 +56,39 @@ class AuthController extends Controller {
             $ban_reason = 'Violation of rules 7.4.1. - "It is forbidden to register more than one account through the site. Such actions will result in account blocking"';
         }
 
-        $u = User::whereIn('user_id', $lookupIds)->first();
+        // A social login may only claim the provider-scoped identity it just
+        // proved. Matching every legacy id against any row let a player
+        // pre-register a victim's provider id (or provider:id) with a password
+        // and take over that account when the victim signed in.
+        $u = User::where('user_id', $identity)->first();
+        if (!$u) {
+            // Legacy rows stored the bare provider id. Only passwordless rows
+            // were created by a previous social login; a locally registered
+            // account with the same string is not proof of social ownership.
+            $legacy = User::where('user_id', $profile->providerId)
+                ->where(function ($query) {
+                    $query->whereNull('password')->orWhere('password', '');
+                })
+                ->first();
+            if ($legacy) $u = $legacy;
+        }
         if ($u) {
             // Never let a login clear an existing ban or its reason.
             $ban = $ban || (bool) $u->ban;
             if ($ban && $ban_reason === null) {
                 $ban_reason = $u->ban_reason;
             }
+            // Upgrade legacy rows to the namespaced identity so the ambiguous
+            // bare id cannot be matched again by a later registration/login.
             User::where('id', $u->id)->update([
+                'user_id' => $identity,
                 'username' => $profile->name,
                 'avatar' => $profile->avatar,
                 'ip' => request()->ip(),
                 'ban' => $ban,
                 'ban_reason' => $ban_reason
             ]);
+            $u->user_id = $identity;
             $u->ban = $ban;
             $u->ban_reason = $ban_reason;
             return $u;
